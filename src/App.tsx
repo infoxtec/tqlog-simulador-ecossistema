@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AREAS_PRESET, CATEGORIAS, CENARIOS, PREMISSAS_PADRAO, PRESETS, SERVICOS } from './data'
-import { brl, calcular, empreendimento, Estado, num, pct, precoDe } from './calc'
+import { brl, calcular, empreendimento, Estado, num, pct, precoDe, qtdDe, selecionados, unid } from './calc'
 import Planta from './Planta'
 import logo from './assets/logo-tqlog.png'
 import capa from './assets/capa-tqlog.jpg'
@@ -13,14 +13,15 @@ const PASSOS: { id: Vista; nome: string }[] = [
   { id: 'proposta', nome: 'Proposta' },
 ]
 const VISTAS: Vista[] = ['inicio', 'modulo', 'ecossistema', 'comparativo', 'proposta', 'empreendimento']
-const CHAVE = 'tqlog-simulador-v1'
+const CHAVE = 'tqlog-simulador-v2'
+const qtdPreset = (ids: string[]) => Object.fromEntries(SERVICOS.map((s) => [s.id, ids.includes(s.id) ? s.qtdRef : 0]))
 
 const inicial: Estado = {
   cliente: '',
   modulos: PREMISSAS_PADRAO.modulos,
   areaModulo: PREMISSAS_PADRAO.areaModulo,
   locacaoM2: PREMISSAS_PADRAO.locacaoM2,
-  selecionados: SERVICOS.map((s) => s.id),
+  qtd: qtdPreset(SERVICOS.map((s) => s.id)),
   precos: {},
   capexModulo: PREMISSAS_PADRAO.capexModulo,
   modulosFase1: PREMISSAS_PADRAO.modulosFase1,
@@ -78,7 +79,9 @@ export default function App() {
   }, [])
   const ir = (v: Vista) => { location.hash = v; setVista(v); scrollTo({ top: 0, behavior: 'smooth' }) }
   const up = (p: Partial<Estado>) => setE((x) => ({ ...x, ...p }))
-  const alternar = (id: string) => up({ selecionados: e.selecionados.includes(id) ? e.selecionados.filter((x) => x !== id) : [...e.selecionados, id] })
+  const sel = selecionados(e)
+  const setQtd = (id: string, n: number) => up({ qtd: { ...e.qtd, [id]: Math.max(0, Math.min(9999, Math.round(n) || 0)) } })
+  const alternar = (id: string) => setQtd(id, qtdDe(e, id) > 0 ? 0 : SERVICOS.find((s) => s.id === id)!.qtdRef)
   const flash = (t: string) => { setAviso(t); setTimeout(() => setAviso(''), 2600) }
 
   const nomeCliente = e.cliente.trim() || 'Seu Cliente'
@@ -86,10 +89,10 @@ export default function App() {
     `TQ Log · CD Simões Filho (BA)`,
     `Proposta de locação com Ecossistema de Serviços para ${nomeCliente}`,
     `${e.modulos} módulo(s) · ${num(r.area)} m²`,
-    `Locação base: ${brl(e.locacaoM2)}/m² · ${brl(r.baseMes)}/mês`,
+    e.locacaoM2 ? `Locação base: ${brl(e.locacaoM2)}/m² · ${brl(r.baseMes)}/mês` : `Locação base: a informar`,
     `Ecossistema de Serviços: ${brl(r.ecoM2)}/m² · ${brl(r.ecoMes)}/mês`,
-    `Serviços: ${r.itens.map((i) => i.nome).join(', ') || 'nenhum selecionado'}`,
-    `Total: ${brl(r.totalM2)}/m² · ${brl(r.totalMes)}/mês`,
+    `Serviços: ${r.itens.map((i) => `${i.nome} (${i.q} ${unid(i, i.q)}/módulo)`).join(', ') || 'nenhum selecionado'}`,
+    e.locacaoM2 ? `Total: ${brl(r.totalM2)}/m² · ${brl(r.totalMes)}/mês` : `Total do Ecossistema: ${brl(r.ecoMes)}/mês (sem a locação)`,
     `Prazos a partir da assinatura: D+1 Internet + Wi-Fi; D+15 demais serviços.`,
     `Incentivo à Renovação: 20% a menos no Ecossistema a partir do mês 61 (locação não muda).`,
     `Valores estimados no momento, sujeitos a validação técnica e comercial. Válida por 30 dias.`,
@@ -101,17 +104,18 @@ export default function App() {
   const painel = (
     <aside className="painel" aria-label="Resultado da simulação">
       <div className="painel-fig">
-        <Planta sel={e.selecionados} />
+        <Planta sel={sel} />
       </div>
       <ul className="chips-op">
         {SERVICOS.filter((s) => s.categoria === 'Operação e Suporte' || s.categoria === 'Implantação e Garantia').map((s) => (
-          <li key={s.id} className={e.selecionados.includes(s.id) ? 'on' : ''}>{s.nome.replace(' (N1, N2 e N3)', '')}</li>
+          <li key={s.id} className={sel.includes(s.id) ? 'on' : ''}>{s.nome.replace(' (N1, N2 e N3)', '')}</li>
         ))}
       </ul>
       <div className="heroi">
-        <span className="heroi-r">Valor total por m²</span>
+        <span className="heroi-r">{e.locacaoM2 ? 'Valor total por m²' : 'Ecossistema de Serviços por m²'}</span>
         <strong>{brl(r.totalM2)}<small>/m²</small></strong>
         <span className="heroi-s">{brl(r.totalMes)} por mês · {num(r.area)} m²</span>
+        {!e.locacaoM2 && <span className="heroi-s">Locação base não informada</span>}
       </div>
       <div className="barra-comp" aria-hidden="true">
         <span style={{ width: `${(e.locacaoM2 / (r.totalM2 || 1)) * 100}%` }} />
@@ -176,7 +180,7 @@ export default function App() {
           {vista === 'modulo' && (
             <>
               <h2>Defina o Módulo</h2>
-              <p className="sub">Quantos módulos o cliente vai alugar e qual o valor base de locação. O valor do m² é critério da TQ Log; R$ 29,00 é exemplo.</p>
+              <p className="sub">Quantos módulos o cliente vai alugar. A simulação usa o Galpão Modelo de 1.565,90 m² por módulo.</p>
               <div className="cartao">
                 <span className="rot">Módulos</span>
                 <div className="contador">
@@ -190,10 +194,11 @@ export default function App() {
                     <button key={a.v} className={e.areaModulo === a.v ? 'on' : ''} onClick={() => up({ areaModulo: a.v })}>{a.nome}</button>
                   ))}
                 </div>
-                <p className="nota">Tamanho do módulo a confirmar com a TQ Log. Outro valor pode ser digitado em Premissas.</p>
+                <p className="nota">Outra metragem pode ser digitada em Premissas.</p>
               </div>
               <div className="cartao">
-                <Campo id="loc" rotulo="Locação base por m²" prefixo="R$" sufixo="/m²" valor={e.locacaoM2} onChange={(v) => up({ locacaoM2: v })} passo={0.5} />
+                <Campo id="loc" rotulo="Locação base por m² (opcional)" prefixo="R$" sufixo="/m²" valor={e.locacaoM2} onChange={(v) => up({ locacaoM2: v })} passo={0.5} />
+                <p className="dica">Para uma simulação mais próxima do real, informe o valor estimado do m² de locação. Com R$ 0,00, o simulador mostra só o Ecossistema de Serviços.</p>
                 <div className="duo">
                   <div><span className="rot">Locação base mensal</span><strong>{brl(r.baseMes)}</strong></div>
                   <div><span className="rot">Locação anual</span><strong>{brl(r.baseAno)}</strong></div>
@@ -205,38 +210,46 @@ export default function App() {
           {vista === 'ecossistema' && (
             <>
               <h2>Monte o Ecossistema de Serviços</h2>
-              <p className="sub">Escolha à la carte. Cada serviço soma ao valor do m² e acende na planta. O inquilino aluga o módulo e contrata só o que precisa.</p>
+              <p className="sub">Escolha à la carte e ajuste a quantidade de cada item por módulo: tudo pode ser contratado de forma unitária. Cada serviço acende na planta.</p>
               <div className="presets" role="group" aria-label="Combinações prontas">
                 {PRESETS.map((p) => {
-                  const ativo = p.ids.length === e.selecionados.length && p.ids.every((i) => e.selecionados.includes(i))
-                  return <button key={p.id} className={ativo ? 'on' : ''} onClick={() => up({ selecionados: [...p.ids] })}>{p.nome}</button>
+                  const ativo = SERVICOS.every((s) => (qtdDe(e, s.id) === s.qtdRef) === p.ids.includes(s.id) && (p.ids.includes(s.id) || qtdDe(e, s.id) === 0))
+                  return <button key={p.id} className={ativo ? 'on' : ''} onClick={() => up({ qtd: qtdPreset(p.ids) })}>{p.nome}</button>
                 })}
-                <button onClick={() => up({ selecionados: [] })}>Limpar</button>
+                <button onClick={() => up({ qtd: qtdPreset([]) })}>Limpar</button>
               </div>
               {CATEGORIAS.map((cat) => (
                 <div key={cat} className="cat">
                   <h3>{cat}</h3>
                   {SERVICOS.filter((s) => s.categoria === cat).map((s) => {
-                    const sel = e.selecionados.includes(s.id)
-                    const m2 = precoDe(e, s.id)
+                    const q = qtdDe(e, s.id)
+                    const on = q > 0
+                    const pu = precoDe(e, s.id)
                     const exp = aberto === s.id
                     return (
-                      <div key={s.id} className={`item ${sel ? 'sel' : ''}`}>
+                      <div key={s.id} className={`item ${on ? 'sel' : ''}`}>
                         <div className="item-l">
-                          <button className="chk" role="checkbox" aria-checked={sel} aria-label={`Contratar ${s.nome}`} onClick={() => alternar(s.id)}>
+                          <button className="chk" role="checkbox" aria-checked={on} aria-label={`Contratar ${s.nome}`} onClick={() => alternar(s.id)}>
                             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3.2 3L15 6.5" /></svg>
                           </button>
-                          <button className="item-t" aria-expanded={exp} onClick={() => setAberto(exp ? null : s.id)}>
+                          <div className="item-t">
                             <span className="nome">{s.nome} <em className={s.prazo === 'D+1' ? 'd1' : ''}>{s.prazo}</em></span>
-                            <span className="valores">+{brl(m2)}/m² · +{brl(m2 * r.area)}/mês</span>
+                            <span className="valores">{brl(pu)} por {s.unidade[0]}/mês{on && <> · <b>+{brl(pu * q * e.modulos)}/mês</b></>}</span>
+                          </div>
+                          <div className="qtd" role="group" aria-label={`Quantidade de ${s.nome} por módulo`}>
+                            <button aria-label={`Remover uma unidade de ${s.nome}`} onClick={() => setQtd(s.id, q - 1)} disabled={q === 0}>−</button>
+                            <input aria-label={`Quantidade de ${s.nome}`} inputMode="numeric" value={q} onChange={(ev) => setQtd(s.id, parseInt(ev.target.value.replace(/\D/g, '')) || 0)} />
+                            <button aria-label={`Adicionar uma unidade de ${s.nome}`} onClick={() => setQtd(s.id, q + 1)}>+</button>
+                          </div>
+                          <button className={`seta ${exp ? 'ab' : ''}`} aria-expanded={exp} aria-label={`${exp ? 'Ocultar' : 'Ver'} descrição de ${s.nome}`} onClick={() => setAberto(exp ? null : s.id)}>
+                            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.5l5 5 5-5" /></svg>
                           </button>
-                          <span className={`seta ${exp ? 'ab' : ''}`} aria-hidden="true">⌄</span>
                         </div>
                         {exp && (
                           <div className="item-d">
                             <p>{s.descricao}</p>
                             <ul>{s.beneficios.map((b) => <li key={b}>{b}</li>)}</ul>
-                            <p className="imp">Impacto mensal: <b>{brl(m2 * r.area)}</b> para {num(r.area)} m²</p>
+                            <p className="imp">Referência do Galpão Modelo: {s.qtdRef} {unid(s, s.qtdRef)} por módulo. Impacto mensal: <b>{brl(pu * q * e.modulos)}</b> ({q} {unid(s, q)} × {e.modulos} {e.modulos > 1 ? 'módulos' : 'módulo'})</p>
                           </div>
                         )}
                       </div>
@@ -244,7 +257,7 @@ export default function App() {
                   })}
                 </div>
               ))}
-              <p className="nota">Rateio por serviço estimado para simulação. A premissa é o Ecossistema completo em {brl(r.completoM2)}/m² ({brl(r.completoM2 * e.areaModulo)}/mês por módulo). Valores estimados no momento.</p>
+              <p className="nota">Quantidade por módulo. Preço por unidade estimado a partir do Ecossistema completo do Galpão Modelo ({brl(r.completoMes)}/mês por módulo, {brl(r.completoM2)}/m²). As quantidades de referência de câmeras (32) e pontos de rede (48) vêm do estudo; as demais são estimativas. Valores estimados no momento.</p>
             </>
           )}
 
@@ -263,19 +276,20 @@ export default function App() {
                   <span className="rot">Triple A com Ecossistema</span>
                   <strong className="big">{brl(r.totalM2)}<small>/m²</small></strong>
                   <p>{brl(r.totalMes)} por mês · {r.itens.length} {r.itens.length === 1 ? 'serviço' : 'serviços'}</p>
+                  {!e.locacaoM2 && <p className="nota">Locação base não informada: valor só do Ecossistema.</p>}
                   <p className="nota">Um Gestor Único de Relacionamento, equipe de campo residente no CD e suporte 24x7 quando contratado.</p>
                 </div>
               </div>
               <div className="cartao">
                 <h3>Composição do Valor por m²</h3>
                 <div className="linhas">
-                  <div className="linha"><span>Locação base</span><i style={{ width: `${(e.locacaoM2 / r.totalM2) * 100}%` }} /><b>{brl(e.locacaoM2)}</b></div>
+                  <div className="linha"><span>Locação base</span><i style={{ width: `${(e.locacaoM2 / (r.totalM2 || 1)) * 100}%` }} /><b>{brl(e.locacaoM2)}</b></div>
                   {r.itens.map((i) => (
-                    <div className="linha eco" key={i.id}><span>{i.nome}</span><i style={{ width: `${Math.max(0.6, (i.m2 / r.totalM2) * 100)}%` }} /><b>{brl(i.m2)}</b></div>
+                    <div className="linha eco" key={i.id}><span>{i.nome}</span><i style={{ width: `${Math.max(0.6, (i.m2 / (r.totalM2 || 1)) * 100)}%` }} /><b>{brl(i.m2)}</b></div>
                   ))}
                   <div className="linha tot"><span>Total por m²</span><b>{brl(r.totalM2)}</b></div>
                 </div>
-                <p className="nota">O Ecossistema agrega {pct(r.valorizacao)} sobre a locação base por m².</p>
+                <p className="nota">{e.locacaoM2 ? `O Ecossistema agrega ${pct(r.valorizacao)} sobre a locação base por m².` : 'Informe a locação base na etapa Módulo para ver quanto o Ecossistema agrega ao m².'}</p>
               </div>
               <div className="cartao">
                 <h3>Mobilização a partir da Assinatura</h3>
@@ -315,7 +329,7 @@ export default function App() {
                 <h2>Locação com Ecossistema de Serviços</h2>
                 <p className="doc-cli">{nomeCliente}</p>
                 <div className="doc-total">
-                  <div><span className="rot">Valor mensal estimado</span><strong>{brl(r.totalMes)}</strong></div>
+                  <div><span className="rot">{e.locacaoM2 ? 'Valor mensal estimado' : 'Ecossistema mensal estimado'}</span><strong>{brl(r.totalMes)}</strong></div>
                   <div><span className="rot">Valor por m²</span><strong>{brl(r.totalM2)}</strong></div>
                   <div><span className="rot">Projeção anual</span><strong>{brl(r.totalAno)}</strong></div>
                 </div>
@@ -323,17 +337,17 @@ export default function App() {
                   <tbody>
                     <tr><th scope="row">Módulos</th><td>{e.modulos}</td></tr>
                     <tr><th scope="row">Área total</th><td>{num(r.area)} m²</td></tr>
-                    <tr><th scope="row">Locação base</th><td>{brl(e.locacaoM2)}/m² · {brl(r.baseMes)}/mês</td></tr>
+                    <tr><th scope="row">Locação base</th><td>{e.locacaoM2 ? `${brl(e.locacaoM2)}/m² · ${brl(r.baseMes)}/mês` : 'A informar'}</td></tr>
                     <tr><th scope="row">Ecossistema de Serviços</th><td>{brl(r.ecoM2)}/m² · {brl(r.ecoMes)}/mês</td></tr>
                   </tbody>
                 </table>
                 <h3>Serviços Contratados</h3>
                 {r.itens.length ? (
                   <table className="tab serv">
-                    <thead><tr><th>Serviço</th><th>Prazo</th><th className="n">R$/m²</th><th className="n">R$/mês</th></tr></thead>
+                    <thead><tr><th>Serviço</th><th className="n">Qtd./módulo</th><th>Prazo</th><th className="n">R$/mês</th></tr></thead>
                     <tbody>
                       {r.itens.map((i) => (
-                        <tr key={i.id}><td>{i.nome}<small>{i.descricao}</small></td><td>{i.prazo}</td><td className="n">{num(i.m2)}</td><td className="n">{num(i.mes)}</td></tr>
+                        <tr key={i.id}><td>{i.nome}<small>{i.descricao}</small></td><td className="n">{i.q} {unid(i, i.q)}</td><td>{i.prazo}</td><td className="n">{num(i.mes)}</td></tr>
                       ))}
                     </tbody>
                   </table>
@@ -352,7 +366,7 @@ export default function App() {
                 <a className="btn-sec" href={`https://wa.me/?text=${encodeURIComponent(resumo)}`} target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
                 {!emIframe && <button className="btn-sec" onClick={() => { try { print() } catch { /* bloqueado */ } }}>Imprimir ou Salvar PDF</button>}
                 <a className="btn-sec" href="#ecossistema">Revisar Serviços</a>
-                <button className="btn-sec" onClick={() => { setE({ ...e, cliente: '', selecionados: inicial.selecionados, modulos: 1 }); ir('inicio') }}>Nova Simulação</button>
+                <button className="btn-sec" onClick={() => { setE({ ...e, cliente: '', qtd: inicial.qtd, modulos: 1 }); ir('inicio') }}>Nova Simulação</button>
               </div>
             </article>
           )}
@@ -382,7 +396,7 @@ export default function App() {
               </div>
               <div className="cartao">
                 <h3>Valorização do m²</h3>
-                <p>A locação vai de <b>{brl(e.locacaoM2)}</b> para <b>{brl(r.totalM2)}</b> por m² com o Ecossistema selecionado (+{pct(r.valorizacao)}).</p>
+                {e.locacaoM2 ? <p>A locação vai de <b>{brl(e.locacaoM2)}</b> para <b>{brl(r.totalM2)}</b> por m² com o Ecossistema selecionado (+{pct(r.valorizacao)}).</p> : <p>O Ecossistema selecionado soma <b>{brl(r.ecoM2)}</b> por m². Informe a locação base para ver a valorização percentual.</p>}
                 <p className="nota">Parceria 100% white label: o inquilino vê só a marca TQ Log. Contrato BTS, Lei 8.245/91, art. 54-A. Valores estimados no momento.</p>
               </div>
             </>
@@ -408,13 +422,13 @@ export default function App() {
             <div className="gaveta-t"><h2>Premissas</h2><button className="btn-sec" onClick={() => setPremissas(false)}>Fechar</button></div>
             <p className="nota">Todos os valores são estimados no momento e ficam salvos neste navegador.</p>
             <Campo id="p-area" rotulo="Área do módulo" sufixo="m²" valor={e.areaModulo} onChange={(v) => up({ areaModulo: v })} />
-            <Campo id="p-loc" rotulo="Locação base" prefixo="R$" sufixo="/m²" valor={e.locacaoM2} onChange={(v) => up({ locacaoM2: v })} />
+            <Campo id="p-loc" rotulo="Locação base (opcional)" prefixo="R$" sufixo="/m²" valor={e.locacaoM2} onChange={(v) => up({ locacaoM2: v })} />
             <Campo id="p-red" rotulo="Incentivo à Renovação (mês 61)" sufixo="%" passo={1} valor={Math.round(e.reducaoRenovacao * 100)} onChange={(v) => up({ reducaoRenovacao: Math.min(100, v) / 100 })} />
-            <h3>Preço por Serviço (R$/m² por mês)</h3>
+            <h3>Preço por Unidade (R$ por mês)</h3>
             {SERVICOS.map((s) => (
-              <Campo key={s.id} id={`p-${s.id}`} rotulo={s.nome} prefixo="R$" valor={precoDe(e, s.id)} onChange={(v) => up({ precos: { ...e.precos, [s.id]: v } })} />
+              <Campo key={s.id} id={`p-${s.id}`} rotulo={`${s.nome} · por ${s.unidade[0]}`} prefixo="R$" valor={precoDe(e, s.id)} onChange={(v) => up({ precos: { ...e.precos, [s.id]: v } })} />
             ))}
-            <p className="area">Ecossistema completo: <b>{brl(r.completoM2)}/m²</b></p>
+            <p className="area">Ecossistema completo do Galpão Modelo: <b>{brl(r.completoMes)}/mês</b> por módulo ({brl(r.completoM2)}/m²)</p>
             <button className="btn-sec" onClick={() => up({ precos: {}, areaModulo: inicial.areaModulo, locacaoM2: inicial.locacaoM2, reducaoRenovacao: inicial.reducaoRenovacao })}>Restaurar Padrões</button>
           </div>
         </div>

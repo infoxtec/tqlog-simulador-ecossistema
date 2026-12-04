@@ -136,12 +136,23 @@ a{color:var(--vtxt)}
 .chk svg{width:26px;height:26px;border:2px solid var(--line);border-radius:2px;padding:2px}
 .chk path{fill:none;stroke:transparent;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .item.sel .chk svg{background:var(--verde);border-color:var(--verde)}.item.sel .chk path{stroke:#fff}
-.item-t{flex:1;display:grid;text-align:left;background:none;border:0;cursor:pointer;padding:6px 0;min-height:44px}
+.item-t{flex:1;display:grid;padding:6px 0;min-height:44px;align-content:center}
+.valores b{color:var(--vtxt);font-weight:600}
+.qtd{flex:none;display:flex;align-items:center;border:1.5px solid var(--line);border-radius:2px}
+.qtd button{width:40px;height:42px;border:0;background:none;font-size:20px;cursor:pointer;color:var(--ink)}
+.qtd button:disabled{opacity:.3;cursor:default}
+.qtd button:not(:disabled):hover{color:var(--vtxt)}
+.qtd input{width:52px;height:42px;border:0;border-inline:1px solid var(--line);background:none;text-align:center;font-size:16px;font-weight:700}
+.item.sel .qtd{border-color:var(--verde2)}
+.dica{font-size:14px;background:var(--soft);border-left:3px solid var(--verde2);padding:10px 14px;margin:0 0 14px}
 .nome{font-weight:600;font-size:15px}
 .nome em{font-style:normal;font-size:12px;font-weight:700;color:var(--aco);border:1px solid var(--line);padding:1px 6px;margin-left:6px;white-space:nowrap}
 .nome em.d1{color:var(--vtxt);border-color:var(--verde2)}
 .valores{font-size:13px;color:var(--mute)}
-.seta{color:var(--mute);transition:transform .2s;font-size:18px}.seta.ab{transform:rotate(180deg)}
+.seta{flex:none;width:44px;height:44px;display:grid;place-items:center;border:1.5px solid transparent;background:none;cursor:pointer;border-radius:2px}
+.seta:hover{border-color:var(--line)}
+.seta svg{width:22px;height:22px;transition:transform .2s}.seta path{fill:none;stroke:var(--mute);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.seta.ab svg{transform:rotate(180deg)}
 .item-d{padding:0 16px 14px 66px;font-size:14px}
 .item-d p{margin:0 0 6px}.item-d ul{margin:0 0 8px;padding-left:18px;color:var(--mute)}
 .imp{background:var(--bg);padding:8px 12px}
@@ -216,6 +227,9 @@ a{color:var(--vtxt)}
   .topo-acoes{width:100%}.topo-acoes .btn-sec{flex:1}
   .versus,.duo,.duo.trio,.kpis,.doc-total{grid-template-columns:minmax(0,1fr)}
   .item-d{padding-left:16px}
+  .item-l{flex-wrap:wrap;gap:4px 8px}
+  .item-t{flex:1 1 calc(100% - 110px)}
+  .qtd{margin-left:52px}
   .painel .chips-op,.painel .leg,.painel .nota{display:none}
   .linha{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto}
 }
