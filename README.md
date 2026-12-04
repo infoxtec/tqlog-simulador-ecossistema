@@ -10,9 +10,10 @@ Inspirado no fluxo do app de referência (início → base → adicionais → co
 2. **Ecossistema**: serviços à la carte em 4 grupos, cada um com quantidade unitária por módulo e descrição aberta pela seta; combinações prontas (Essencial, Operação Segura, Ecossistema Completo). Cada serviço acende na planta do módulo.
 3. **Comparativo**: convencional × Triple A com serviços, composição do m², mobilização D+1/D+15, Incentivo à Renovação no mês 61 e projeção anual.
 4. **Proposta**: documento com a marca TQ Log (white label), copiar resumo, enviar pelo WhatsApp e imprimir/salvar PDF.
-5. **Visão TQ Log** (uso interno): Fase 1, Cenários A/B/C, participação da TQ Log, CAPEX e retorno.
+5. **Tabela de Preços**: custo unitário, markup, preço unitário, quantidade por módulo e origem de cada número, editáveis em tabela, com copiar e colar em CSV (ponto e vírgula).
+6. **Visão TQ Log** (uso interno): Fase 1, Cenários A/B/C, participação da TQ Log, CAPEX e retorno.
 
-O painel **Premissas** permite editar área, locação, incentivo de renovação e o preço por unidade de cada serviço. Tudo fica salvo no navegador.
+O painel **Premissas** edita área, locação e incentivo de renovação. Preços e quantidades ficam na **Tabela de Preços** (tela) e, no código, em um único arquivo: [`src/tabela-precos.ts`](src/tabela-precos.ts). Tudo fica salvo no navegador.
 
 ## Premissas (estimadas no momento)
 
@@ -21,8 +22,8 @@ O painel **Premissas** permite editar área, locação, incentivo de renovação
 | Galpão Modelo | 1.565,90 m² por módulo | Histórico do projeto §2.1 |
 | Locação base | padrão R$ 0,00 (usuário informa; exemplo do estudo: R$ 29,00/m²) | Histórico §2.2; valor a critério da TQ Log |
 | Ecossistema completo | R$ 7,48/m² (≈ R$ 11.715,28/mês por módulo) | Premissa estimada |
-| Rateio por serviço | soma R$ 7,48/m²; estimativa para simulação | `src/data.ts`, editável |
-| Preço por unidade | rateio do m² × 1.565,90 ÷ quantidade de referência | 32 câmeras e 48 pontos (estudo); demais quantidades estimadas |
+| Preço por unidade | custo × (1 + markup de 30%) | Câmera, ponto de rede, switch, alarme, sonorização e desktop: app de referência. Demais itens: rateio de R$ 7,48/m² |
+| Quantidade por módulo | 32 câmeras e 48 pontos (estudo); demais estimadas | `src/tabela-precos.ts` |
 | CAPEX | R$ 168.700 por módulo | Histórico §2.1 |
 | Fase 1 | 31 módulos | Histórico §2.1 |
 | Cenários | A 5% (Infoxtec investe 100%, 15 anos); B 55%; C 45% (50/50) | Histórico §3 |

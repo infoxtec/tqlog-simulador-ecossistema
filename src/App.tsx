@@ -1,28 +1,31 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AREAS_PRESET, CATEGORIAS, CENARIOS, PREMISSAS_PADRAO, PRESETS, SERVICOS } from './data'
-import { brl, calcular, empreendimento, Estado, num, pct, precoDe, qtdDe, selecionados, unid } from './calc'
+import { brl, calcular, empreendimento, Estado, linhaDe, num, pct, precoDe, precoUnit, qtdDe, qtdPreset, qtdRefDe, selecionados, unid } from './calc'
+import { TABELA_PRECOS } from './tabela-precos'
 import Planta from './Planta'
 import logo from './assets/logo-tqlog.png'
 import capa from './assets/capa-tqlog.jpg'
 
-type Vista = 'inicio' | 'modulo' | 'ecossistema' | 'comparativo' | 'proposta' | 'empreendimento'
+type Vista = 'inicio' | 'modulo' | 'ecossistema' | 'comparativo' | 'proposta' | 'empreendimento' | 'tabela'
 const PASSOS: { id: Vista; nome: string }[] = [
   { id: 'modulo', nome: 'Módulo' },
   { id: 'ecossistema', nome: 'Ecossistema' },
   { id: 'comparativo', nome: 'Comparativo' },
   { id: 'proposta', nome: 'Proposta' },
 ]
-const VISTAS: Vista[] = ['inicio', 'modulo', 'ecossistema', 'comparativo', 'proposta', 'empreendimento']
-const CHAVE = 'tqlog-simulador-v2'
-const qtdPreset = (ids: string[]) => Object.fromEntries(SERVICOS.map((s) => [s.id, ids.includes(s.id) ? s.qtdRef : 0]))
+const VISTAS: Vista[] = ['inicio', 'modulo', 'ecossistema', 'comparativo', 'proposta', 'empreendimento', 'tabela']
+const CHAVE = 'tqlog-simulador-v3'
+const qtdInicial = Object.fromEntries(TABELA_PRECOS.map((l) => [l.id, l.qtdRef]))
+const nomeDe = (id: string) => SERVICOS.find((s) => s.id === id)!.nome
+const numBR = (t: string) => parseFloat(t.trim().replace(/\./g, '').replace(',', '.'))
 
 const inicial: Estado = {
   cliente: '',
   modulos: PREMISSAS_PADRAO.modulos,
   areaModulo: PREMISSAS_PADRAO.areaModulo,
   locacaoM2: PREMISSAS_PADRAO.locacaoM2,
-  qtd: qtdPreset(SERVICOS.map((s) => s.id)),
-  precos: {},
+  qtd: qtdInicial,
+  ajustes: {},
   capexModulo: PREMISSAS_PADRAO.capexModulo,
   modulosFase1: PREMISSAS_PADRAO.modulosFase1,
   cenario: 'A',
@@ -68,6 +71,8 @@ export default function App() {
   const [aberto, setAberto] = useState<string | null>(null)
   const [premissas, setPremissas] = useState(false)
   const [aviso, setAviso] = useState('')
+  const [csvAberto, setCsvAberto] = useState(false)
+  const [csvTexto, setCsvTexto] = useState('')
   const r = useMemo(() => calcular(e), [e])
   const emp = useMemo(() => empreendimento(e), [e])
 
@@ -81,8 +86,36 @@ export default function App() {
   const up = (p: Partial<Estado>) => setE((x) => ({ ...x, ...p }))
   const sel = selecionados(e)
   const setQtd = (id: string, n: number) => up({ qtd: { ...e.qtd, [id]: Math.max(0, Math.min(9999, Math.round(n) || 0)) } })
-  const alternar = (id: string) => setQtd(id, qtdDe(e, id) > 0 ? 0 : SERVICOS.find((s) => s.id === id)!.qtdRef)
+  const alternar = (id: string) => setQtd(id, qtdDe(e, id) > 0 ? 0 : qtdRefDe(e, id))
   const flash = (t: string) => { setAviso(t); setTimeout(() => setAviso(''), 2600) }
+
+  const ajustar = (id: string, campo: 'custo' | 'markup' | 'qtdRef', v: number) => {
+    const base = TABELA_PRECOS.find((l) => l.id === id)!
+    const atual = { ...(e.ajustes[id] || {}) }
+    if (v === base[campo]) delete atual[campo]; else atual[campo] = v
+    const ajustes = { ...e.ajustes, [id]: atual }
+    if (!Object.keys(atual).length) delete ajustes[id]
+    up({ ajustes })
+  }
+  const csv = () => ['id;servico;unidade;custo_unitario;markup_pct;qtd_ref_modulo;preco_unitario;total_modulo;origem',
+    ...SERVICOS.map((s) => { const l = linhaDe(e, s.id); const pu = precoUnit(l)
+      return [s.id, s.nome, s.unidade[0], num(l.custo), num(l.markup, 0), l.qtdRef, num(pu), num(pu * l.qtdRef), l.origem].join(';') })].join('\n')
+  const copiarCsv = async () => { try { await navigator.clipboard.writeText(csv()); flash('Tabela copiada (CSV com ponto e vírgula)') } catch { setCsvTexto(csv()); setCsvAberto(true) } }
+  const importarCsv = () => {
+    const ajustes = { ...e.ajustes }; let n = 0
+    for (const linha of csvTexto.split(/\r?\n/).slice(1)) {
+      const c = linha.split(';'); const base = TABELA_PRECOS.find((l) => l.id === c[0]?.trim())
+      if (!base) continue
+      const custo = numBR(c[3] || ''), markup = numBR(c[4] || ''), qtdRef = Math.round(numBR(c[5] || ''))
+      const a: Record<string, number> = {}
+      if (Number.isFinite(custo) && custo !== base.custo) a.custo = custo
+      if (Number.isFinite(markup) && markup !== base.markup) a.markup = markup
+      if (Number.isFinite(qtdRef) && qtdRef !== base.qtdRef) a.qtdRef = qtdRef
+      if (Object.keys(a).length) ajustes[base.id] = a; else delete ajustes[base.id]
+      n++
+    }
+    up({ ajustes }); flash(n ? `${n} linhas importadas` : 'Nenhuma linha reconhecida'); if (n) setCsvAberto(false)
+  }
 
   const nomeCliente = e.cliente.trim() || 'Seu Cliente'
   const resumo = [
@@ -170,12 +203,13 @@ export default function App() {
           ))}
         </nav>
         <div className="topo-acoes">
+          <a href="#tabela" className={`btn-sec ${vista === 'tabela' ? 'ativo' : ''}`}>Tabela de Preços</a>
           <a href="#empreendimento" className={`btn-sec ${vista === 'empreendimento' ? 'ativo' : ''}`}>Visão TQ Log</a>
           <button className="btn-sec" onClick={() => setPremissas(true)}>Premissas</button>
         </div>
       </header>
 
-      <main className={`grade ${vista === 'proposta' ? 'grade-doc' : ''}`}>
+      <main className={`grade ${vista === 'proposta' ? 'grade-doc' : ''} ${vista === 'tabela' ? 'grade-tab' : ''}`}>
         <section className="palco">
           {vista === 'modulo' && (
             <>
@@ -213,10 +247,10 @@ export default function App() {
               <p className="sub">Escolha à la carte e ajuste a quantidade de cada item por módulo: tudo pode ser contratado de forma unitária. Cada serviço acende na planta.</p>
               <div className="presets" role="group" aria-label="Combinações prontas">
                 {PRESETS.map((p) => {
-                  const ativo = SERVICOS.every((s) => (qtdDe(e, s.id) === s.qtdRef) === p.ids.includes(s.id) && (p.ids.includes(s.id) || qtdDe(e, s.id) === 0))
-                  return <button key={p.id} className={ativo ? 'on' : ''} onClick={() => up({ qtd: qtdPreset(p.ids) })}>{p.nome}</button>
+                  const ativo = SERVICOS.every((s) => (p.ids.includes(s.id) ? qtdDe(e, s.id) === qtdRefDe(e, s.id) : qtdDe(e, s.id) === 0))
+                  return <button key={p.id} className={ativo ? 'on' : ''} onClick={() => up({ qtd: qtdPreset(e, p.ids) })}>{p.nome}</button>
                 })}
-                <button onClick={() => up({ qtd: qtdPreset([]) })}>Limpar</button>
+                <button onClick={() => up({ qtd: qtdPreset(e, []) })}>Limpar</button>
               </div>
               {CATEGORIAS.map((cat) => (
                 <div key={cat} className="cat">
@@ -249,7 +283,7 @@ export default function App() {
                           <div className="item-d">
                             <p>{s.descricao}</p>
                             <ul>{s.beneficios.map((b) => <li key={b}>{b}</li>)}</ul>
-                            <p className="imp">Referência do Galpão Modelo: {s.qtdRef} {unid(s, s.qtdRef)} por módulo. Impacto mensal: <b>{brl(pu * q * e.modulos)}</b> ({q} {unid(s, q)} × {e.modulos} {e.modulos > 1 ? 'módulos' : 'módulo'})</p>
+                            <p className="imp">Referência do Galpão Modelo: {qtdRefDe(e, s.id)} {unid(s, qtdRefDe(e, s.id))} por módulo. Impacto mensal: <b>{brl(pu * q * e.modulos)}</b> ({q} {unid(s, q)} × {e.modulos} {e.modulos > 1 ? 'módulos' : 'módulo'})</p>
                           </div>
                         )}
                       </div>
@@ -402,13 +436,67 @@ export default function App() {
             </>
           )}
 
+          {vista === 'tabela' && (
+            <>
+              <h2>Tabela de Preços do Ecossistema</h2>
+              <p className="sub">Revise custo, markup e quantidade de cada item. O preço por unidade é custo × (1 + markup). As células alteradas ficam destacadas e são salvas neste navegador. Valores estimados no momento.</p>
+              <div className="scroll tab-wrap">
+                <table className="tab tp">
+                  <thead>
+                    <tr><th>Item</th><th>Unidade</th><th className="n">Custo unit. (R$/mês)</th><th className="n">Markup (%)</th><th className="n">Preço unit. (R$/mês)</th><th className="n">Qtd. por módulo</th><th className="n">Total por módulo</th><th>Origem do número</th></tr>
+                  </thead>
+                  <tbody>
+                    {SERVICOS.map((s) => {
+                      const l = linhaDe(e, s.id); const pu = precoUnit(l); const aj = e.ajustes[s.id] || {}
+                      const cel = (campo: 'custo' | 'markup' | 'qtdRef', passo: number) => (
+                        <td className={`n ${aj[campo] !== undefined ? 'ed' : ''}`}>
+                          <input type="number" inputMode="decimal" step={passo} min={0} aria-label={`${campo === 'custo' ? 'Custo unitário' : campo === 'markup' ? 'Markup' : 'Quantidade por módulo'} de ${s.nome}`}
+                            value={l[campo]} onChange={(ev) => ajustar(s.id, campo, Math.max(0, campo === 'qtdRef' ? Math.round(+ev.target.value || 0) : +ev.target.value || 0))} />
+                        </td>
+                      )
+                      return (
+                        <tr key={s.id}>
+                          <td><b>{s.nome}</b><small>{s.categoria}</small></td>
+                          <td>{s.unidade[0]}</td>
+                          {cel('custo', 0.01)}
+                          {cel('markup', 1)}
+                          <td className="n"><b>{num(pu)}</b></td>
+                          {cel('qtdRef', 1)}
+                          <td className="n">{num(pu * l.qtdRef)}</td>
+                          <td className="orig">{l.origem}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr><th colSpan={6}>Ecossistema completo por módulo · custo {brl(r.custoCompletoMes)}</th><th className="n">{brl(r.completoMes)}</th><th>{brl(r.completoM2)}/m² no Galpão Modelo</th></tr>
+                  </tfoot>
+                </table>
+              </div>
+              <div className="doc-acoes tab-acoes">
+                <button className="btn" onClick={copiarCsv}>Copiar Tabela (CSV)</button>
+                <button className="btn-sec" onClick={() => { setCsvTexto(csv()); setCsvAberto(!csvAberto) }}>{csvAberto ? 'Fechar Importação' : 'Colar Tabela Revisada'}</button>
+                <button className="btn-sec" onClick={() => up({ ajustes: {} })} disabled={!Object.keys(e.ajustes).length}>Restaurar Valores Padrão</button>
+                <a className="btn-sec" href="#ecossistema">Voltar ao Ecossistema</a>
+              </div>
+              {csvAberto && (
+                <div className="cartao">
+                  <label htmlFor="csv" className="rot">Cole aqui a tabela revisada (mesmo formato do CSV copiado, separado por ponto e vírgula). As colunas lidas são custo_unitario, markup_pct e qtd_ref_modulo.</label>
+                  <textarea id="csv" className="csv" value={csvTexto} onChange={(ev) => setCsvTexto(ev.target.value)} spellCheck={false} />
+                  <button className="btn" onClick={importarCsv}>Aplicar Tabela</button>
+                </div>
+              )}
+              <p className="nota">No código, os mesmos valores ficam em um único arquivo: src/tabela-precos.ts. As quantidades por módulo valem para as combinações prontas; no Ecossistema cada item continua com quantidade livre.</p>
+            </>
+          )}
+
           {proximo && (
             <div className="prox">
               <button className="btn" onClick={() => ir(proximo.id)}>{proximo.id === 'ecossistema' ? 'Selecionar Serviços' : proximo.id === 'comparativo' ? 'Ver Comparativo' : 'Gerar Proposta'}</button>
             </div>
           )}
         </section>
-        {vista !== 'proposta' && painel}
+        {vista !== 'proposta' && vista !== 'tabela' && painel}
       </main>
 
       <div className="barra-movel" aria-hidden={vista === 'proposta'}>
@@ -424,12 +512,11 @@ export default function App() {
             <Campo id="p-area" rotulo="Área do módulo" sufixo="m²" valor={e.areaModulo} onChange={(v) => up({ areaModulo: v })} />
             <Campo id="p-loc" rotulo="Locação base (opcional)" prefixo="R$" sufixo="/m²" valor={e.locacaoM2} onChange={(v) => up({ locacaoM2: v })} />
             <Campo id="p-red" rotulo="Incentivo à Renovação (mês 61)" sufixo="%" passo={1} valor={Math.round(e.reducaoRenovacao * 100)} onChange={(v) => up({ reducaoRenovacao: Math.min(100, v) / 100 })} />
-            <h3>Preço por Unidade (R$ por mês)</h3>
-            {SERVICOS.map((s) => (
-              <Campo key={s.id} id={`p-${s.id}`} rotulo={`${s.nome} · por ${s.unidade[0]}`} prefixo="R$" valor={precoDe(e, s.id)} onChange={(v) => up({ precos: { ...e.precos, [s.id]: v } })} />
-            ))}
+            <h3>Preços e Quantidades</h3>
+            <p className="nota">Custo, markup e quantidade de cada item ficam na Tabela de Preços.</p>
+            <a className="btn" href="#tabela" onClick={() => setPremissas(false)}>Abrir Tabela de Preços</a>
             <p className="area">Ecossistema completo do Galpão Modelo: <b>{brl(r.completoMes)}/mês</b> por módulo ({brl(r.completoM2)}/m²)</p>
-            <button className="btn-sec" onClick={() => up({ precos: {}, areaModulo: inicial.areaModulo, locacaoM2: inicial.locacaoM2, reducaoRenovacao: inicial.reducaoRenovacao })}>Restaurar Padrões</button>
+            <button className="btn-sec" onClick={() => up({ areaModulo: inicial.areaModulo, locacaoM2: inicial.locacaoM2, reducaoRenovacao: inicial.reducaoRenovacao })}>Restaurar Padrões</button>
           </div>
         </div>
       )}
