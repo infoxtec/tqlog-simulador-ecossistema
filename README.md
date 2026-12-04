@@ -1,2 +1,42 @@
-# tqlog-simulador-ecossistema
-TQLog &lt;> Ecossistema Pronto Corp
+# Simulador do Ecossistema de Serviços · TQ Log
+
+Simulador web para o CD TQ Log Simões Filho (Região Metropolitana de Salvador, BA): o time comercial monta, serviço a serviço, o Ecossistema de Serviços que o inquilino contrata junto com a locação do módulo, e vê na hora o valor por m², o comparativo com o galpão convencional e uma proposta pronta para compartilhar.
+
+Inspirado no fluxo do app de referência (início → base → adicionais → comparativo → proposta), com nova comunicação visual na identidade TQ Log e linguagem do mercado de locação corporativa Triple A.
+
+## Etapas
+
+1. **Módulo**: quantidade de módulos, área do módulo (1.565,90 m² do estudo ou 1.786 m² do site) e locação base por m².
+2. **Ecossistema**: serviços à la carte em 4 grupos, com combinações prontas (Essencial, Operação Segura, Ecossistema Completo). Cada serviço acende na planta do módulo.
+3. **Comparativo**: convencional × Triple A com serviços, composição do m², mobilização D+1/D+15, Incentivo à Renovação no mês 61 e projeção anual.
+4. **Proposta**: documento com a marca TQ Log (white label), copiar resumo, enviar pelo WhatsApp e imprimir/salvar PDF.
+5. **Visão TQ Log** (uso interno): Fase 1, Cenários A/B/C, participação da TQ Log, CAPEX e retorno.
+
+O painel **Premissas** permite editar área, locação, incentivo de renovação e o preço de cada serviço. Tudo fica salvo no navegador.
+
+## Premissas (estimadas no momento)
+
+| Premissa | Valor | Origem |
+| --- | --- | --- |
+| Módulo | 1.565,90 m² (site: 1.786 m², a confirmar) | Histórico do projeto §2.1 |
+| Locação base | R$ 29,00/m², só exemplo | Histórico §2.2; valor a critério da TQ Log |
+| Ecossistema completo | R$ 7,48/m² (≈ R$ 11.715,28/mês por módulo) | Premissa estimada |
+| Rateio por serviço | soma R$ 7,48/m²; estimativa para simulação | `src/data.ts`, editável |
+| CAPEX | R$ 168.700 por módulo | Histórico §2.1 |
+| Fase 1 | 31 módulos | Histórico §2.1 |
+| Cenários | A 5% (Infoxtec investe 100%, 15 anos); B 55%; C 45% (50/50) | Histórico §3 |
+| Incentivo à Renovação | 20% no mês 61, só sobre o Ecossistema | Decisão de 29/11/2026 |
+| Prazos | D+1 Internet + Wi-Fi; D+15 o restante, da assinatura | Diretrizes §7 |
+
+Diferença de arredondamento: 7,48 × 1.565,90 = R$ 11.712,93/mês; o estudo usa R$ 11.715,28 (≈ R$ 7,4815/m²).
+
+## Desenvolvimento
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npm run build        # saída em dist/ (Vercel: framework Vite, output dist)
+npm run build:single # um único index.html em dist-single/ (prévia offline)
+```
+
+Stack: Vite + React + TypeScript, CSS puro, fonte Montserrat.
